@@ -1,4 +1,4 @@
-import { extname } from "pathe";
+import { dirname, extname, relative } from "pathe";
 import type { Plugin, RenderedChunk } from "rollup";
 
 interface TimingOptions {
@@ -10,7 +10,16 @@ const TIMING = "globalThis.__timing__";
 const iife = (code: string) =>
   `(function() { ${code.trim()} })();`.replace(/\n/g, "");
 
-const HELPERIMPORT = "import './timing.js';";
+const HELPER_FILE_NAME = "timing.js";
+
+function helperImport(chunk: RenderedChunk): string {
+  const target = relative(dirname(chunk.fileName), HELPER_FILE_NAME).replace(
+    /\\/g,
+    "/"
+  );
+  const specifier = target.startsWith(".") ? target : `./${target}`;
+  return `import ${JSON.stringify(specifier)};`;
+}
 
 export function timing(opts: TimingOptions = {}): Plugin {
   const HELPER_DEBUG = opts.silent
@@ -32,7 +41,7 @@ export function timing(opts: TimingOptions = {}): Plugin {
     generateBundle() {
       this.emitFile({
         type: "asset",
-        fileName: "timing.js",
+        fileName: HELPER_FILE_NAME,
         source: HELPER,
       });
     },
@@ -42,7 +51,7 @@ export function timing(opts: TimingOptions = {}): Plugin {
       const logName = name === "index" ? "Nitro Start" : "Load " + name;
       return {
         code:
-          (chunk.isEntry ? HELPERIMPORT : "") +
+          (chunk.isEntry ? helperImport(chunk) : "") +
           `${TIMING}.logStart('${logName}');` +
           code +
           `;${TIMING}.logEnd('${logName}');`,
